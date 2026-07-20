@@ -446,9 +446,9 @@
       "sha256": "49cf84c24dd3df1cc26a400b4f1da2bc8135275de1aa0d710396f66854e2f1d2"
     },
     {
-      "bytes": 117898,
+      "bytes": 118103,
       "path": "src/osu_ai_detector/web.py",
-      "sha256": "49207874416631b73ae53b4202d3c15f4001e71708ab32dfe000532553d2bbe8"
+      "sha256": "a58a175d3bce11a2eb710ba1e35351ae47a61611ae1bd8ebc0a0a0deabec60af"
     },
     {
       "bytes": 2044,
@@ -461,14 +461,14 @@
       "sha256": "160ee5c03a75e3133789f0419cf6419f16cc0da4790e13b87d0c7324d7f4f7ab"
     },
     {
-      "bytes": 111156,
+      "bytes": 113412,
       "path": "src/osu_ai_detector/whitebox.py",
-      "sha256": "b5fbc7ab8d586c2887c1c0c750720c04397700111511699380ed56706416ff3e"
+      "sha256": "abc387c999c2b8daf4e59fbe64fccaa8c74dc95b53fa046b8c4ee602c46fd10b"
     },
     {
-      "bytes": 82160,
+      "bytes": 92058,
       "path": "src/osu_ai_detector/whitebox_model.py",
-      "sha256": "d4bcc7143770ce9dd190e31c833d40a21326b7e872bf391d378fd9450c3805f1"
+      "sha256": "a37bb1a3fb457a2233c7ea2aa3b5ce33ee5d114f41f36bef26003d36f51d05ba"
     },
     {
       "bytes": 14633,
@@ -671,9 +671,9 @@
       "sha256": "f92708beee10e2eb9db389f29714bb69a8869bf4ec3dc3293c72fcfa5fcc41f3"
     },
     {
-      "bytes": 22330,
+      "bytes": 25123,
       "path": "tests/test_whitebox.py",
-      "sha256": "47e11c14954496c7eea95ebf70de44b7e79dfb8a9bf5e79951acdc3b7d4da25f"
+      "sha256": "75ab6f38245c98d4af443586873bb7b83ee714625e5c4728620c755c852000f9"
     },
     {
       "bytes": 11352,
@@ -691,9 +691,9 @@
       "sha256": "eb939ffe05d41b13eee62645266c89687092788985dba9c83c16c514b180ab5c"
     },
     {
-      "bytes": 45135,
+      "bytes": 49886,
       "path": "tests/test_whitebox_model.py",
-      "sha256": "3defc404ecd895ee73db36588ba03981d4141a50237ab3c9f8488f060372e213"
+      "sha256": "7f3769f98fe4cf53e1d96c89d3eb690901a8fa0e5bdbd93bc4f0e9fa2983a82d"
     },
     {
       "bytes": 5147,

@@ -673,6 +673,122 @@ def test_published_v32_standard_only_snapshot_is_an_exact_audited_equivalence() 
     assert rejected["calibration_protocol_audit"]["identity_mismatches"]
 
 
+def test_calibration_ignores_unread_snapshot_files_but_binds_loaded_payload() -> None:
+    expected = {
+        "schema_version": CHECKPOINT_IDENTITY_SCHEMA_VERSION,
+        "status": "ok",
+        "checkpoint": "v29",
+        "config_name": "v29",
+        "configured_model_source": "OliBomby/Mapperatorinator-v29.1",
+        "source_kind": "huggingface_cache_snapshot",
+        "repo_id": "OliBomby/Mapperatorinator-v29.1",
+        "requested_revision": "main",
+        "resolved_revision": "656db0cd04a8a6a77d94a96e7af89810fb6de5ef",
+        "resolved_snapshot_sha256": "9624d3e734993d51718574597da413a993222074f56fe95b4ba8dbf4dc65fb31",
+        "resolved_model_weights_sha256": "90b6c23dfc3b2672437a8f6b1c7da491692733f7a8d291d267e939a7391b1b95",
+        "resolved_tokenizer_sha256": "aac16cd056f789ec94743a96d8f0f87b44d001250610d0634634e24efd77ce4f",
+        "snapshot_file_count": 4,
+        "model_weight_file_count": 1,
+        "tokenizer_file_count": 1,
+        "identity_sha256": "06bdb62e19ecdb8d3ead8a3dd089ad03eaa56dd740d3cd27a958eed7a94e56d0",
+    }
+    active_files = {
+        "config.json": {
+            "bytes": 1756,
+            "sha256": "9c2430265b817aac884ca650cd14c6121e0e4e4b9a7e9a28ba7714a0d88d0963",
+        },
+        "generation_config.json": {
+            "bytes": 231,
+            "sha256": "f87c708d474172a24345b50335958e6046fd1322cfaf864f8de3e289749b35bf",
+        },
+        "model.safetensors": {
+            "bytes": 877083296,
+            "sha256": "945b49765a3eeef88751474c9aa31d0e4e7670875005d06aebe323bb2a3bc2fe",
+        },
+        "tokenizer.json": {
+            "bytes": 3082602,
+            "sha256": "44b7e494652440bbbf964b7fbd25b2cdac0ffed84118121be9a07e01494e06ca",
+        },
+    }
+
+    def observed_identity(files: dict[str, dict]) -> dict:
+        observed = copy.deepcopy(expected)
+        observed["resolved_snapshot_sha256"] = "f" * 64
+        observed["snapshot_file_count"] = 57
+        observed["identity_sha256"] = checkpoint_identity_sha256(observed)
+        observed["active_runtime_mode"] = 0
+        observed["active_runtime_subfolder"] = ""
+        observed["active_runtime_files"] = copy.deepcopy(files)
+        observed["active_runtime_file_count"] = len(files)
+        observed["active_runtime_payload_sha256"] = hashlib.sha256(
+            json.dumps(
+                files,
+                sort_keys=True,
+                separators=(",", ":"),
+                allow_nan=False,
+            ).encode("utf-8")
+        ).hexdigest()
+        runtime_identity = {
+            key: observed.get(key)
+            for key in (
+                "schema_version",
+                "checkpoint",
+                "config_name",
+                "repo_id",
+                "resolved_revision",
+                "active_runtime_mode",
+                "active_runtime_subfolder",
+                "active_runtime_payload_sha256",
+            )
+        }
+        observed["active_runtime_identity_sha256"] = hashlib.sha256(
+            json.dumps(
+                runtime_identity,
+                sort_keys=True,
+                separators=(",", ":"),
+                allow_nan=False,
+            ).encode("utf-8")
+        ).hexdigest()
+        return observed
+
+    protocol = _required_protocol("v29")
+    protocol["required_checkpoint_identities"] = {"v29": expected}
+    protocol["required_checkpoint_identities_sha256"] = (
+        checkpoint_identities_sha256({"v29": expected})
+    )
+    artifact = _artifact(
+        calibration={
+            "status": "available",
+            "human_scores": [0.1, 0.2, 0.8],
+            "thresholds": {"review": 0.4},
+            **protocol,
+        }
+    )
+    artifact["model_id"] = "mapperatorinator-whitebox-logistic-v1-501c17853200"
+    result = _result(("v29", [_window(0, 1000)]))
+    result["checkpoints"][0]["checkpoint_identity"] = observed_identity(active_files)
+    result["checkpoints"][0]["condition_view"]["preserved_fields"] = {"gamemode": 0}
+
+    scored = WhiteboxDiscriminator(artifact).score(result)
+    assert scored["status"] == "ok"
+    assert scored["decision_usable"] is True
+    equivalence = scored["calibration_protocol_audit"][
+        "identity_deployment_equivalences"
+    ][0]
+    assert equivalence["projection"] == "active standard-mode runtime payload"
+
+    changed_files = copy.deepcopy(active_files)
+    changed_files["model.safetensors"]["sha256"] = "0" * 64
+    changed = copy.deepcopy(result)
+    changed["checkpoints"][0]["checkpoint_identity"] = observed_identity(
+        changed_files
+    )
+    rejected = WhiteboxDiscriminator(artifact).score(changed)
+    assert rejected["status"] == "abstain"
+    assert rejected["decision_usable"] is False
+    assert rejected["calibration_protocol_audit"]["identity_mismatches"]
+
+
 @pytest.mark.parametrize(
     ("mutation", "audit_field"),
     [

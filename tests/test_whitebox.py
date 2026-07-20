@@ -1,3 +1,4 @@
+import hashlib
 import json
 import math
 import sys
@@ -481,6 +482,9 @@ def test_checkpoint_identity_binds_v32_model_weights_and_tokenizer(tmp_path):
     snapshot = tmp_path / "v32-snapshot"
     snapshot.mkdir()
     (snapshot / "config.json").write_text('{"model":"v32"}', encoding="utf-8")
+    (snapshot / "generation_config.json").write_text(
+        '{"generation":"v32"}', encoding="utf-8"
+    )
     (snapshot / "tokenizer.json").write_text('{"tokenizer":"v32"}', encoding="utf-8")
     (snapshot / "model.safetensors").write_bytes(b"v32-model-weights")
     checkpoint = WhiteboxCheckpoint(
@@ -501,13 +505,39 @@ def test_checkpoint_identity_binds_v32_model_weights_and_tokenizer(tmp_path):
     assert first["resolved_revision"] == "1" * 40
     assert first["resolved_model_weights_sha256"]
     assert first["resolved_tokenizer_sha256"]
+    assert first["active_runtime_file_count"] == 4
+    assert first["active_runtime_mode"] == 0
+    assert first["active_runtime_payload_sha256"]
     assert len(first["identity_sha256"]) == 64
+
+    (snapshot / "README.md").write_text("transport documentation", encoding="utf-8")
+    metadata = snapshot / ".cache" / "huggingface" / "download"
+    metadata.mkdir(parents=True)
+    (metadata / "model.safetensors.metadata").write_text(
+        "download metadata", encoding="utf-8"
+    )
+    other_mode = snapshot / "gamemode=1"
+    other_mode.mkdir()
+    (other_mode / "model.safetensors").write_bytes(b"unused-other-mode")
+    whitebox_module._CHECKPOINT_IDENTITY_CACHE.clear()
+    with_unread_files = whitebox_module._checkpoint_identity(
+        checkpoint, args, model
+    )
+    assert with_unread_files["identity_sha256"] == first["identity_sha256"]
+    assert (
+        with_unread_files["active_runtime_payload_sha256"]
+        == first["active_runtime_payload_sha256"]
+    )
 
     (snapshot / "tokenizer.json").write_text('{"tokenizer":"changed"}', encoding="utf-8")
     whitebox_module._CHECKPOINT_IDENTITY_CACHE.clear()
     changed = whitebox_module._checkpoint_identity(checkpoint, args, model)
     assert changed["identity_sha256"] != first["identity_sha256"]
     assert changed["resolved_tokenizer_sha256"] != first["resolved_tokenizer_sha256"]
+    assert (
+        changed["active_runtime_payload_sha256"]
+        != first["active_runtime_payload_sha256"]
+    )
 
 
 def test_checkpoint_identity_survives_hf_cache_to_pinned_local_transport(tmp_path, monkeypatch):
@@ -543,6 +573,56 @@ def test_checkpoint_identity_survives_hf_cache_to_pinned_local_transport(tmp_pat
     assert remote["source_kind"] == "huggingface_cache_snapshot"
     assert local["source_kind"] == "local_snapshot"
     assert remote["identity_sha256"] == local["identity_sha256"]
+
+
+def test_checkpoint_identity_hashes_only_the_loaded_gamemode_payload(tmp_path):
+    snapshot = tmp_path / "multimode"
+    snapshot.mkdir()
+    for name in (
+        "config.json",
+        "generation_config.json",
+        "model.safetensors",
+        "tokenizer.json",
+    ):
+        (snapshot / name).write_bytes(f"unused-root:{name}".encode())
+    active = snapshot / "gamemode=0"
+    active.mkdir()
+    for name in (
+        "config.json",
+        "generation_config.json",
+        "model.safetensors",
+        "tokenizer.json",
+    ):
+        (active / name).write_bytes(f"standard:{name}".encode())
+    other = snapshot / "gamemode=1"
+    other.mkdir()
+    (other / "model.safetensors").write_bytes(b"unused-other-mode")
+
+    checkpoint = WhiteboxCheckpoint(
+        "v32-mini",
+        model_path=str(snapshot),
+        logical_repo_id="fixture/v32-mini",
+        immutable_revision="3" * 40,
+    )
+    identity = whitebox_module._checkpoint_identity(
+        checkpoint,
+        SimpleNamespace(model_path=str(snapshot)),
+        SimpleNamespace(config=SimpleNamespace(_commit_hash="3" * 40)),
+        mode=0,
+    )
+
+    assert identity["active_runtime_subfolder"] == "gamemode=0"
+    assert identity["snapshot_file_count"] == 4
+    assert identity["active_runtime_file_count"] == 4
+    assert set(identity["active_runtime_files"]) == {
+        "config.json",
+        "generation_config.json",
+        "model.safetensors",
+        "tokenizer.json",
+    }
+    assert identity["active_runtime_files"]["model.safetensors"]["sha256"] == (
+        hashlib.sha256(b"standard:model.safetensors").hexdigest()
+    )
 
 
 def test_options_validate_disjoint_interval_syntax():
