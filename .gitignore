@@ -1,0 +1,8 @@
+.conda*/
+.pytest_cache/
+__pycache__/
+*.py[cod]
+artifacts/
+data/raw/
+data/audio/
+.checkpoints/
